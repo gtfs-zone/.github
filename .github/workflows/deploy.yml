@@ -1,0 +1,263 @@
+name: Deploy
+
+# Deploys a static app to its Cloudflare Worker (static assets, configured by
+# the caller's wrangler.jsonc).
+#
+# On a pull request: builds and uploads a preview version under the alias
+# pr-<number>, then sets a "preview" commit status linking to it.
+#
+# On a v* tag, a schedule or a manual run: production deploy of that tag (the
+# newest v* tag on a schedule or a run from a branch).
+#   - builds the tag with base /v/<version>/ and stores it in R2 as
+#     <app>/<version>.tar.gz, once
+#   - prunes the kept builds: keeps every version of the newest
+#     keep-minors minors, every version tagged in the last keep-days days,
+#     and the deployed one; deletes the rest from R2
+#   - builds the tag at the root, unpacks every kept build under /v/<version>/,
+#     writes /versions.json and deploys
+# A weekly scheduled run in the caller is the prune job.
+#
+# The app's build reads its base path from BASE_PATH (unset means "/").
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: R2 prefix for the app's kept builds (e.g. edit)
+        type: string
+        required: true
+      url:
+        description: Production origin, no trailing slash (e.g. https://edit.gtfs.zone)
+        type: string
+        required: true
+      build-command:
+        type: string
+        default: pnpm build
+      dist:
+        type: string
+        default: dist
+      bucket:
+        type: string
+        default: gtfs-zone-builds
+      keep-minors:
+        type: number
+        default: 3
+      keep-days:
+        type: number
+        default: 90
+      wrangler-version:
+        type: string
+        default: "4.168.0"
+    secrets:
+      cloudflare-account-id:
+        required: true
+      cloudflare-api-token:
+        required: true
+      r2-access-key-id:
+        required: true
+      r2-secret-access-key:
+        required: true
+      # Passed to the build as VITE_CORS_PROXY.
+      cors-proxy:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      statuses: write
+
+    concurrency:
+      group: preview-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install node and pnpm
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Install node modules
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: ${{ inputs.build-command }}
+        env:
+          VITE_CORS_PROXY: ${{ secrets.cors-proxy }}
+
+      - name: Upload preview version
+        id: upload
+        run: |
+          out="$RUNNER_TEMP/wrangler.ndjson"
+          WRANGLER_OUTPUT_FILE_PATH="$out" npx --yes "wrangler@${WRANGLER_VERSION}" \
+            versions upload --preview-alias "pr-${PR}" --message "PR #${PR} ${SHA}"
+          url=$(jq -r 'select(.type == "version-upload") | .preview_alias_url // .preview_url // empty' "$out" | tail -1)
+          if [ -z "$url" ]; then
+            echo "[deploy] no preview URL in wrangler output" >&2
+            cat "$out" >&2
+            exit 1
+          fi
+          echo "[deploy] preview: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.cloudflare-account-id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.cloudflare-api-token }}
+          WRANGLER_VERSION: ${{ inputs.wrangler-version }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set preview status
+        run: |
+          gh api "repos/${REPO}/statuses/${SHA}" \
+            -f state=success -f context=preview \
+            -f description="Preview deployed" -f target_url="$URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          URL: ${{ steps.upload.outputs.url }}
+
+  production:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    # One production deploy at a time; a newer one waits.
+    concurrency:
+      group: production-${{ github.repository }}
+      cancel-in-progress: false
+
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.r2-access-key-id }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.r2-secret-access-key }}
+      AWS_DEFAULT_REGION: auto
+      AWS_ENDPOINT_URL: https://${{ secrets.cloudflare-account-id }}.r2.cloudflarestorage.com
+      # R2 rejects the checksum headers newer AWS CLIs send by default.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      BUCKET: ${{ inputs.bucket }}
+      APP: ${{ inputs.app }}
+      DIST: ${{ inputs.dist }}
+      BUILD: ${{ inputs.build-command }}
+      VITE_CORS_PROXY: ${{ secrets.cors-proxy }}
+
+    steps:
+      # Full history: the version comes from the tag, retention from tag dates.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the tag
+        id: tag
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            tag="$REF_NAME"
+          else
+            tag=$(git tag -l 'v*' --sort=-v:refname | head -1)
+            git checkout -q "$tag"
+          fi
+          echo "[deploy] deploying $tag"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+
+      - name: Install node and pnpm
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Install node modules
+        run: pnpm install --frozen-lockfile
+
+      - name: Store the kept build
+        run: |
+          key="${APP}/${VERSION}.tar.gz"
+          if aws s3api head-object --bucket "$BUCKET" --key "$key" > /dev/null 2>&1; then
+            echo "[deploy] $key already stored"
+            exit 0
+          fi
+          BASE_PATH="/v/${VERSION}/" sh -c "$BUILD"
+          tar -czf "$RUNNER_TEMP/kept.tar.gz" -C "$DIST" .
+          aws s3 cp --no-progress "$RUNNER_TEMP/kept.tar.gz" "s3://${BUCKET}/${key}"
+          rm -rf "$DIST"
+          echo "[deploy] stored $key"
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+
+      - name: Prune kept builds
+        id: prune
+        run: |
+          stored=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "${APP}/" \
+            --query 'Contents[].Key' --output text \
+            | tr '\t' '\n' | sed -n "s|^${APP}/\(.*\)\.tar\.gz$|\1|p" | sort -V)
+          minors=" $(printf '%s\n' $stored | cut -d. -f1,2 | sort -uV | tail -n "$KEEP_MINORS" | tr '\n' ' ')"
+          cutoff=$(date -d "-${KEEP_DAYS} days" +%s)
+          kept=""
+          for v in $stored; do
+            case "$minors" in
+              *" ${v%.*} "*) kept="$kept $v"; continue ;;
+            esac
+            if [ "$v" = "$VERSION" ]; then
+              kept="$kept $v"
+              continue
+            fi
+            tagged=$(git log -1 --format=%ct "v$v" 2>/dev/null || true)
+            if [ -z "$tagged" ]; then
+              echo "[deploy] no tag v$v, keeping its build" >&2
+              kept="$kept $v"
+            elif [ "$tagged" -ge "$cutoff" ]; then
+              kept="$kept $v"
+            else
+              aws s3 rm "s3://${BUCKET}/${APP}/${v}.tar.gz"
+              echo "[deploy] pruned $v"
+            fi
+          done
+          echo "[deploy] kept:$kept"
+          echo "kept=$kept" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          KEEP_MINORS: ${{ inputs.keep-minors }}
+          KEEP_DAYS: ${{ inputs.keep-days }}
+
+      - name: Build latest and add the kept builds
+        run: |
+          sh -c "$BUILD"
+          if [ -e "$DIST/v" ]; then
+            echo "[deploy] $DIST/v already exists in the build" >&2
+            exit 1
+          fi
+          # Latest first, then the kept builds newest first.
+          entries=$(jq -nc --arg v "$VERSION" --arg u "${URL}/" '{version: $v, url: $u}')
+          for v in $(printf '%s\n' $KEPT | sort -rV); do
+            mkdir -p "$DIST/v/$v"
+            aws s3 cp --no-progress "s3://${BUCKET}/${APP}/${v}.tar.gz" - | tar -xz -C "$DIST/v/$v"
+            if [ "$v" != "$VERSION" ]; then
+              entries="$entries
+          $(jq -nc --arg v "$v" --arg u "${URL}/v/${v}/" '{version: $v, url: $u}')"
+            fi
+          done
+          printf '%s\n' "$entries" | jq -s '{versions: .}' > "$DIST/versions.json"
+          echo "[deploy] versions.json:"
+          cat "$DIST/versions.json"
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          KEPT: ${{ steps.prune.outputs.kept }}
+          URL: ${{ inputs.url }}
+
+      - name: Deploy
+        run: npx --yes "wrangler@${WRANGLER_VERSION}" deploy --message "v${VERSION}"
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.cloudflare-account-id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.cloudflare-api-token }}
+          WRANGLER_VERSION: ${{ inputs.wrangler-version }}
+          VERSION: ${{ steps.tag.outputs.version }}
