@@ -71,9 +71,16 @@ jobs:
       - name: Install node modules
         run: pnpm install --frozen-lockfile
 
+      # A tag ref has no branch, which Argos needs: name the build after the tag.
       - name: Run the screenshot specs
-        run: sh -c "$COMMAND"
+        run: |
+          if [ "$REF_TYPE" = tag ]; then
+            export ARGOS_BRANCH="$REF_NAME" ARGOS_COMMIT="$GITHUB_SHA"
+          fi
+          sh -c "$COMMAND"
         env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           COMMAND: ${{ inputs.command }}
           ARGOS_TOKEN: ${{ secrets.argos-token }}
 
