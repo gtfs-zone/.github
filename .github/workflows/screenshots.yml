@@ -1,0 +1,175 @@
+name: Screenshots
+
+# Runs the caller's Playwright screenshot specs (web-common's preset) in the
+# official Playwright image, so fonts and rendering match between runs.
+#
+# Every run: the Argos reporter uploads the shots (pull requests are compared
+# against the base branch's builds, so the caller also runs this on main).
+#
+# On a v* tag: the PNGs (named <project>/<slug> by Argos) go to WebP and AVIF
+# and are synced to R2 under <prefix>/<app>/<version>/ and <prefix>/<app>/latest/.
+# Versioned files are immutable; latest/ is cached for a few minutes.
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: Folder for the app's screenshots (e.g. edit)
+        type: string
+        required: true
+      command:
+        type: string
+        default: pnpm e2e
+      # Must match the caller's @playwright/test version.
+      image:
+        type: string
+        default: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      bucket:
+        type: string
+        default: gtfs-zone-data
+      prefix:
+        type: string
+        default: screenshots
+      sharp-version:
+        type: string
+        default: "0.35.6"
+    secrets:
+      # Unset: Argos authenticates through its GitHub App (public repos).
+      argos-token:
+        required: false
+      cloudflare-account-id:
+        required: false
+      r2-access-key-id:
+        required: false
+      r2-secret-access-key:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ inputs.image }}
+
+    concurrency:
+      group: screenshots-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+    steps:
+      # Full history: Argos reads the merge base of a pull request.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install node and pnpm
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+
+      - name: Install node modules
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the screenshot specs
+        run: sh -c "$COMMAND"
+        env:
+          COMMAND: ${{ inputs.command }}
+          ARGOS_TOKEN: ${{ secrets.argos-token }}
+
+      # A retried test leaves its first attempt's shots too; the retry's
+      # directory sorts after it and overwrites them.
+      - name: Collect the shots
+        if: github.ref_type == 'tag'
+        run: |
+          out="$RUNNER_TEMP/shots"
+          mkdir -p "$out"
+          find test-results -path '*/argos/*' -name '*.png' | sort | while read -r f; do
+            rel="${f#*/argos/}"
+            mkdir -p "$out/$(dirname "$rel")"
+            cp "$f" "$out/$rel"
+          done
+          count=$(find "$out" -name '*.png' | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "[screenshots] no Argos shots under test-results" >&2
+            exit 1
+          fi
+          echo "[screenshots] collected $count shots"
+
+      - name: Upload the shots
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: capture
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: screenshots-publish-${{ github.repository }}
+      cancel-in-progress: false
+
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.r2-access-key-id }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.r2-secret-access-key }}
+      AWS_DEFAULT_REGION: auto
+      AWS_ENDPOINT_URL: https://${{ secrets.cloudflare-account-id }}.r2.cloudflarestorage.com
+      # R2 rejects the checksum headers newer AWS CLIs send by default.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+    steps:
+      - name: Download the shots
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+
+      - name: Convert to WebP and AVIF
+        run: |
+          npm install --silent --no-save --prefix "$RUNNER_TEMP/sharp" "sharp@${SHARP_VERSION}"
+          NODE_PATH="$RUNNER_TEMP/sharp/node_modules" node -e '
+            const sharp = require("sharp");
+            const { readdirSync, mkdirSync } = require("fs");
+            const { join, dirname } = require("path");
+            const [src, out] = process.argv.slice(1);
+            const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith(".png"));
+            (async () => {
+              for (const f of files) {
+                const base = join(out, f.slice(0, -4));
+                mkdirSync(dirname(base), { recursive: true });
+                await sharp(join(src, f)).webp({ quality: 82 }).toFile(base + ".webp");
+                await sharp(join(src, f)).avif({ quality: 55 }).toFile(base + ".avif");
+              }
+              console.log(`[screenshots] converted ${files.length} shots`);
+            })().catch((e) => { console.error(e); process.exit(1); });
+          ' "$RUNNER_TEMP/shots" "$RUNNER_TEMP/out"
+        env:
+          SHARP_VERSION: ${{ inputs.sharp-version }}
+
+      # Sync per extension so each upload gets its content type; --delete
+      # drops shots the specs no longer take.
+      - name: Upload to R2
+        run: |
+          version="${REF_NAME#v}"
+          sync() {
+            dest="s3://${BUCKET}/${PREFIX}/${APP}/$1/"
+            for ext in webp avif; do
+              aws s3 sync --no-progress --delete "$RUNNER_TEMP/out/" "$dest" \
+                --exclude '*' --include "*.${ext}" \
+                --content-type "image/${ext}" --cache-control "$2"
+            done
+            echo "[screenshots] synced $dest"
+          }
+          sync "$version" "public, max-age=31536000, immutable"
+          sync latest "public, max-age=300"
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          BUCKET: ${{ inputs.bucket }}
+          PREFIX: ${{ inputs.prefix }}
+          APP: ${{ inputs.app }}
