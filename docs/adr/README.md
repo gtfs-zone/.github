@@ -11,7 +11,7 @@ with the change it describes, and add it below.
 | --- | --- | --- |
 | [0000](0000-record-decisions.md) | Record architecture decisions as MADR files | accepted |
 | [0001](0001-one-fetch-per-feed-per-day.md) | One fetch per feed per day, in feed-catalog | accepted |
-| [0002](0002-sites-replaces-list.md) | sites.gtfs.zone replaces list.gtfs.zone | accepted |
+| [0002](0002-sites-replaces-list.md) | sites.gtfs.zone replaces list.gtfs.zone | superseded by 0011 |
 | [0003](0003-i18n.md) | Internationalization without an i18n framework in the browser apps | accepted |
 | [0004](0004-feed-state-and-naming.md) | One feed state and one naming rule, set by feed-catalog | accepted |
 | [0005](0005-pr-flow.md) | Every change to main goes through a pull request | accepted |
@@ -20,3 +20,4 @@ with the change it describes, and add it below.
 | [0008](0008-reusable-workflows.md) | Reusable workflows in the org repo | accepted |
 | [0009](0009-renovate.md) | Dependency updates through one shared Renovate preset | accepted |
 | [0010](0010-mani-and-mise.md) | mani for tasks across repos, mise for each repo's toolchain | accepted |
+| [0011](0011-what-gtfs-zone-shows.md) | Every feed from every source, shown on sites.gtfs.zone | accepted |
