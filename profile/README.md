@@ -13,7 +13,7 @@ get a live feed running in an afternoon.
 | [edit.gtfs.zone](https://edit.gtfs.zone) | GTFS editor in the browser |
 | [rt.gtfs.zone](https://rt.gtfs.zone/docs) | GTFS-Realtime API |
 | [viz.rt.gtfs.zone](https://viz.rt.gtfs.zone) | Realtime feed viewer |
-| [list.gtfs.zone](https://list.gtfs.zone) | Catalog of GTFS sources, as a list and a map |
+| [sites.gtfs.zone](https://sites.gtfs.zone) | Every catalog feed on a map and a list, with a timetable site per feed |
 
 ## Where to start
 
