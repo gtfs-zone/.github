@@ -24,8 +24,8 @@ Chosen option: Vitest for pure logic, Playwright with Argos for UI.
 - **Vitest** for pure logic and invariants, on a shared preset from
   web-common. `pnpm test` runs in `pnpm check`. Each test file says which
   invariant it holds and links where that invariant is documented.
-- **Playwright** for UI, on a shared preset from web-common (light, dark
-  and mobile projects, animations off, fixed viewport, `vite preview`),
+- **Playwright** for UI, on a shared preset from web-common (light and
+  dark projects, animations off, fixed viewport, `vite preview`),
   with fixture feeds pinned by sha256 and a local basemap.
 - **Argos** for visual regression: PR screenshots are compared against
   `main`, and an unreviewed diff blocks the merge.
