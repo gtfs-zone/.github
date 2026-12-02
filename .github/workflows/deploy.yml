@@ -4,7 +4,10 @@ name: Deploy
 # the caller's wrangler.jsonc).
 #
 # On a pull request: builds and uploads a preview version under the alias
-# pr-<number>, then sets a "preview" commit status linking to it.
+# pr-<number>, then sets a "preview" commit status linking to it. The job runs
+# in the environment preview-pr-<number>, whose deployment puts a "View
+# deployment" link on the pull request. One environment per pull request, so
+# a deploy for one does not mark another's deployment inactive.
 #
 # On a v* tag, a schedule or a manual run: production deploy of that tag (the
 # newest v* tag on a schedule or a run from a branch).
@@ -72,6 +75,10 @@ jobs:
     permissions:
       contents: read
       statuses: write
+
+    environment:
+      name: preview-pr-${{ github.event.pull_request.number }}
+      url: ${{ steps.upload.outputs.url }}
 
     concurrency:
       group: preview-${{ github.repository }}-${{ github.event.pull_request.number }}
