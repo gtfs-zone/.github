@@ -11,6 +11,12 @@ on:
       commitizen-version:
         type: string
         default: "4.13.9"
+      # PATCH, MINOR or MAJOR: bump by this much even when no commit since the
+      # last tag calls for one (e.g. only build: or ci: commits). Empty lets
+      # cz bump decide from the commits.
+      increment:
+        type: string
+        default: ""
     secrets:
       app-client-id:
         required: true
@@ -63,13 +69,14 @@ jobs:
           bot_id=$(gh api "/users/${bot}" --jq .id)
           git config user.name "$bot"
           git config user.email "${bot_id}+${bot}@users.noreply.github.com"
-          uvx --from "commitizen==${CZ_VERSION}" cz bump --yes
+          uvx --from "commitizen==${CZ_VERSION}" cz bump --yes ${INCREMENT:+--increment "$INCREMENT"}
           tag=$(git describe --tags --exact-match)
           echo "[release] bumped to $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
         env:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           CZ_VERSION: ${{ inputs.commitizen-version }}
+          INCREMENT: ${{ inputs.increment }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
 
       - name: Push
