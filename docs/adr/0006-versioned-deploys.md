@@ -71,3 +71,4 @@ cannot reach or rescue it.
 ## More Information
 
 [0005](0005-pr-flow.md) for the PR flow the previews attach to.
+[0012](0012-release-tracks.md) adds the beta track at `/beta/`.
