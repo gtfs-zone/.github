@@ -9,15 +9,17 @@ name: Deploy
 # deployment" link on the pull request. One environment per pull request, so
 # a deploy for one does not mark another's deployment inactive.
 #
-# On a v* tag, a schedule or a manual run: production deploy of that tag (the
-# newest v* tag on a schedule or a run from a branch).
-#   - builds the tag with base /v/<version>/ and stores it in R2 as
-#     <app>/<version>.tar.gz, once
-#   - prunes the kept builds: keeps every version of the newest
-#     keep-minors minors, every version tagged in the last keep-days days,
-#     and the deployed one; deletes the rest from R2
-#   - builds the tag at the root, unpacks every kept build under /v/<version>/,
-#     writes /versions.json and deploys
+# On a v* tag, a schedule or a manual run: production deploy of both release
+# tracks, resolved from the tags whatever the run's ref:
+#   - stable: the newest release tag (vX.Y.Z), served at the root
+#   - beta: the newest tag, prereleases included (vX.Y.Z-beta.N), served at
+#     /beta/; the same version as stable until a prerelease is tagged
+# Each track's tag is built with base /v/<version>/ and stored in R2 as
+# <app>/<version>.tar.gz, once. Then the kept builds are pruned: every version
+# of the newest keep-minors minors, every version tagged in the last keep-days
+# days and both tracks' versions stay; the rest is deleted from R2. The site
+# is stable at the root, beta under /beta/, every kept build under
+# /v/<version>/, and /versions.json listing them.
 # A weekly scheduled run in the caller is the prune job.
 #
 # The app's build reads its base path from BASE_PATH (unset means "/").
@@ -51,6 +53,10 @@ on:
       wrangler-version:
         type: string
         default: "4.168.0"
+      # The semver CLI that sorts the tags.
+      semver-version:
+        type: string
+        default: "7.8.6"
     secrets:
       cloudflare-account-id:
         required: true
@@ -158,63 +164,77 @@ jobs:
       VITE_CORS_PROXY: ${{ secrets.cors-proxy }}
 
     steps:
-      # Full history: the version comes from the tag, retention from tag dates.
+      # Full history: the tracks come from the tags, retention from tag dates.
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check out the tag
-        id: tag
-        run: |
-          if [ "$REF_TYPE" = tag ]; then
-            tag="$REF_NAME"
-          else
-            tag=$(git tag -l 'v*' --sort=-v:refname | head -1)
-            git checkout -q "$tag"
-          fi
-          echo "[deploy] deploying $tag"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-        env:
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-
       - name: Install node and pnpm
         uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
 
-      - name: Install node modules
-        run: pnpm install --frozen-lockfile
-
-      - name: Store the kept build
+      # Stable is the newest release tag, beta the newest tag of any kind
+      # (never older than stable). Sorted by semver, prereleases first.
+      - name: Resolve the tracks
+        id: tracks
         run: |
-          key="${APP}/${VERSION}.tar.gz"
-          if aws s3api head-object --bucket "$BUCKET" --key "$key" > /dev/null 2>&1; then
-            echo "[deploy] $key already stored"
-            exit 0
+          tags=$(git tag -l 'v*' | sed 's/^v//')
+          stable=$(npx --yes "semver@${SEMVER_VERSION}" -r '*' $tags | tail -1)
+          beta=$(npx --yes "semver@${SEMVER_VERSION}" $tags | tail -1)
+          if [ -z "$stable" ]; then
+            echo "[deploy] no release tag to deploy as stable" >&2
+            exit 1
           fi
-          BASE_PATH="/v/${VERSION}/" sh -c "$BUILD"
-          tar -czf "$RUNNER_TEMP/kept.tar.gz" -C "$DIST" .
-          aws s3 cp --no-progress "$RUNNER_TEMP/kept.tar.gz" "s3://${BUCKET}/${key}"
-          rm -rf "$DIST"
-          echo "[deploy] stored $key"
+          echo "[deploy] stable v$stable, beta v$beta"
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          echo "beta=$beta" >> "$GITHUB_OUTPUT"
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          SEMVER_VERSION: ${{ inputs.semver-version }}
+
+      # Each track is built from its own tag, with that tag's toolchain and
+      # lockfile. Its kept build is stored first, once.
+      - name: Build the tracks and store their kept builds
+        run: |
+          mkdir -p "$RUNNER_TEMP/tracks"
+          for track in stable beta; do
+            if [ "$track" = stable ]; then v="$STABLE"; base=/; else v="$BETA"; base=/beta/; fi
+            echo "[deploy] building $track from v$v"
+            git checkout -q --force "v$v"
+            mise install
+            mise exec -- pnpm install --frozen-lockfile
+            key="${APP}/${v}.tar.gz"
+            if aws s3api head-object --bucket "$BUCKET" --key "$key" > /dev/null 2>&1; then
+              echo "[deploy] $key already stored"
+            else
+              rm -rf "$DIST"
+              BASE_PATH="/v/${v}/" mise exec -- sh -c "$BUILD"
+              tar -czf "$RUNNER_TEMP/kept.tar.gz" -C "$DIST" .
+              aws s3 cp --no-progress "$RUNNER_TEMP/kept.tar.gz" "s3://${BUCKET}/${key}"
+              echo "[deploy] stored $key"
+            fi
+            rm -rf "$DIST"
+            BASE_PATH="$base" mise exec -- sh -c "$BUILD"
+            mv "$DIST" "$RUNNER_TEMP/tracks/$track"
+          done
+        env:
+          STABLE: ${{ steps.tracks.outputs.stable }}
+          BETA: ${{ steps.tracks.outputs.beta }}
 
       - name: Prune kept builds
         id: prune
         run: |
           stored=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "${APP}/" \
             --query 'Contents[].Key' --output text \
-            | tr '\t' '\n' | sed -n "s|^${APP}/\(.*\)\.tar\.gz$|\1|p" | sort -V)
+            | tr '\t' '\n' | sed -n "s|^${APP}/\(.*\)\.tar\.gz$|\1|p")
           minors=" $(printf '%s\n' $stored | cut -d. -f1,2 | sort -uV | tail -n "$KEEP_MINORS" | tr '\n' ' ')"
           cutoff=$(date -d "-${KEEP_DAYS} days" +%s)
           kept=""
           for v in $stored; do
             case "$minors" in
-              *" ${v%.*} "*) kept="$kept $v"; continue ;;
+              *" $(echo "$v" | cut -d. -f1,2) "*) kept="$kept $v"; continue ;;
             esac
-            if [ "$v" = "$VERSION" ]; then
+            if [ "$v" = "$STABLE" ] || [ "$v" = "$BETA" ]; then
               kept="$kept $v"
               continue
             fi
@@ -232,39 +252,55 @@ jobs:
           echo "[deploy] kept:$kept"
           echo "kept=$kept" >> "$GITHUB_OUTPUT"
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          STABLE: ${{ steps.tracks.outputs.stable }}
+          BETA: ${{ steps.tracks.outputs.beta }}
           KEEP_MINORS: ${{ inputs.keep-minors }}
           KEEP_DAYS: ${{ inputs.keep-days }}
 
-      - name: Build latest and add the kept builds
+      # Stable at the root, beta under /beta/, the kept builds under
+      # /v/<version>/. versions.json lists both tracks first, then the other
+      # kept builds newest first.
+      - name: Assemble the site
         run: |
-          sh -c "$BUILD"
-          if [ -e "$DIST/v" ]; then
-            echo "[deploy] $DIST/v already exists in the build" >&2
-            exit 1
-          fi
-          # Latest first, then the kept builds newest first.
-          entries=$(jq -nc --arg v "$VERSION" --arg u "${URL}/" '{version: $v, url: $u}')
-          for v in $(printf '%s\n' $KEPT | sort -rV); do
-            mkdir -p "$DIST/v/$v"
-            aws s3 cp --no-progress "s3://${BUCKET}/${APP}/${v}.tar.gz" - | tar -xz -C "$DIST/v/$v"
-            if [ "$v" != "$VERSION" ]; then
+          site="$RUNNER_TEMP/tracks/stable"
+          for path in v beta versions.json; do
+            if [ -e "$site/$path" ]; then
+              echo "[deploy] $path already exists in the build" >&2
+              exit 1
+            fi
+          done
+          mv "$RUNNER_TEMP/tracks/beta" "$site/beta"
+          entries="$(jq -nc --arg v "$STABLE" --arg u "${URL}/" '{version: $v, url: $u, track: "stable"}')
+          $(jq -nc --arg v "$BETA" --arg u "${URL}/beta/" '{version: $v, url: $u, track: "beta"}')"
+          sorted=$(npx --yes "semver@${SEMVER_VERSION}" $KEPT | tac)
+          for v in $sorted; do
+            mkdir -p "$site/v/$v"
+            aws s3 cp --no-progress "s3://${BUCKET}/${APP}/${v}.tar.gz" - | tar -xz -C "$site/v/$v"
+            if [ "$v" != "$STABLE" ] && [ "$v" != "$BETA" ]; then
               entries="$entries
           $(jq -nc --arg v "$v" --arg u "${URL}/v/${v}/" '{version: $v, url: $u}')"
             fi
           done
-          printf '%s\n' "$entries" | jq -s '{versions: .}' > "$DIST/versions.json"
+          printf '%s\n' "$entries" | jq -s '{versions: .}' > "$site/versions.json"
           echo "[deploy] versions.json:"
-          cat "$DIST/versions.json"
+          cat "$site/versions.json"
+          rm -rf "$DIST"
+          mv "$site" "$DIST"
         env:
-          VERSION: ${{ steps.tag.outputs.version }}
+          STABLE: ${{ steps.tracks.outputs.stable }}
+          BETA: ${{ steps.tracks.outputs.beta }}
           KEPT: ${{ steps.prune.outputs.kept }}
           URL: ${{ inputs.url }}
+          SEMVER_VERSION: ${{ inputs.semver-version }}
 
+      # With the stable tag's wrangler.jsonc.
       - name: Deploy
-        run: npx --yes "wrangler@${WRANGLER_VERSION}" deploy --message "v${VERSION}"
+        run: |
+          git checkout -q --force "v${STABLE}"
+          npx --yes "wrangler@${WRANGLER_VERSION}" deploy --message "stable v${STABLE}, beta v${BETA}"
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.cloudflare-account-id }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.cloudflare-api-token }}
           WRANGLER_VERSION: ${{ inputs.wrangler-version }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          STABLE: ${{ steps.tracks.outputs.stable }}
+          BETA: ${{ steps.tracks.outputs.beta }}
