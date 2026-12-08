@@ -1,0 +1,3 @@
+# docs/project-files is copied into each repo (scripts/sync-project-files.sh),
+# where its relative links resolve.
+exclude_path = ["docs/project-files"]
