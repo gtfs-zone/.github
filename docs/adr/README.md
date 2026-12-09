@@ -21,3 +21,4 @@ with the change it describes, and add it below.
 | [0009](0009-renovate.md) | Dependency updates through one shared Renovate preset | accepted |
 | [0010](0010-mani-and-mise.md) | mani for tasks across repos, mise for each repo's toolchain | accepted |
 | [0011](0011-what-gtfs-zone-shows.md) | Every feed from every source, shown on sites.gtfs.zone | accepted |
+| [0012](0012-release-tracks.md) | Stable and beta release tracks | accepted |

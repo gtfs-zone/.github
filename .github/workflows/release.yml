@@ -3,6 +3,9 @@ name: Release
 # Runs cz bump on main and pushes the bump commit and its tag with a token of
 # the gtfs-zone-release GitHub App. The app is the bypass actor in the main
 # ruleset, and its tag push starts the caller's tag workflows (deploys).
+# With prerelease set (e.g. beta), the bump is a prerelease (v0.50.0-beta.0),
+# which deploys to the beta track; without it, a release, which deploys to
+# stable. The caller's .cz.toml needs version_scheme = "semver2".
 
 on:
   workflow_call:
@@ -11,6 +14,10 @@ on:
       commitizen-version:
         type: string
         default: "4.13.9"
+      # Prerelease label (alpha, beta, rc); empty for a release.
+      prerelease:
+        type: string
+        default: ""
       # PATCH, MINOR or MAJOR: bump by this much even when no commit since the
       # last tag calls for one (e.g. only build: or ci: commits). Empty lets
       # cz bump decide from the commits.
@@ -69,13 +76,14 @@ jobs:
           bot_id=$(gh api "/users/${bot}" --jq .id)
           git config user.name "$bot"
           git config user.email "${bot_id}+${bot}@users.noreply.github.com"
-          uvx --from "commitizen==${CZ_VERSION}" cz bump --yes ${INCREMENT:+--increment "$INCREMENT"}
+          uvx --from "commitizen==${CZ_VERSION}" cz bump --yes ${INCREMENT:+--increment "$INCREMENT"} ${PRERELEASE:+--prerelease "$PRERELEASE"}
           tag=$(git describe --tags --exact-match)
           echo "[release] bumped to $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
         env:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           CZ_VERSION: ${{ inputs.commitizen-version }}
+          PRERELEASE: ${{ inputs.prerelease }}
           INCREMENT: ${{ inputs.increment }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
 
