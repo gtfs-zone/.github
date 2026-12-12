@@ -39,3 +39,9 @@ Chosen option: Vitest for pure logic, Playwright with Argos for UI.
 - Good, because UI changes show up as reviewed screenshot diffs.
 - Bad, because screenshot specs need fixed fixtures and a pinned browser
   image to stay stable.
+
+## More Information
+
+2026-12-13: Argos runs only on `v*` tags (and manual runs), to save
+Argos build time. PR screenshots are no longer compared against `main`,
+and Argos no longer blocks a merge.

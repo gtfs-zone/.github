@@ -3,8 +3,8 @@ name: Screenshots
 # Runs the caller's Playwright screenshot specs (web-common's preset) in the
 # official Playwright image, so fonts and rendering match between runs.
 #
-# Every run: the Argos reporter uploads the shots (pull requests are compared
-# against the base branch's builds, so the caller also runs this on main).
+# Every run: the Argos reporter uploads the shots. Callers run this on v* tags
+# and by hand only.
 #
 # On a v* tag: the PNGs (named <project>/<slug> by Argos) go to WebP and AVIF
 # and are synced to R2 under <prefix>/<app>/<version>/ and <prefix>/<app>/latest/.
