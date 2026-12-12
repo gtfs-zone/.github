@@ -47,3 +47,8 @@ Chosen option: pull requests with a merge commit.
 - Good, because merge commits keep each branch's Conventional Commits,
   which `cz bump` reads for the changelog.
 - Bad, because a one-line fix now needs a branch and a PR.
+
+## More Information
+
+2026-12-13: Argos runs only on `v*` tags (and manual runs), so it no
+longer gates a merge; the required checks do.
