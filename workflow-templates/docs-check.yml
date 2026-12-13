@@ -13,4 +13,4 @@ permissions:
 
 jobs:
   docs:
-    uses: gtfs-zone/.github/.github/workflows/docs-check.yml@d8f10454d1c5156283f096ebded47d4b56af80f5 # main
+    uses: gtfs-zone/.github/.github/workflows/docs-check.yml@0ba5f59c7216c9e665d9bc6af135408c9c7b64c1 # main
