@@ -20,7 +20,9 @@ jobs:
 
   commits:
     if: github.event_name == 'pull_request'
-    uses: gtfs-zone/.github/.github/workflows/commit-check.yml@d8f10454d1c5156283f096ebded47d4b56af80f5 # main
+    uses: gtfs-zone/.github/.github/workflows/commit-check.yml@cc6b12bf37d37c64264ec1b7030148af71fb7394 # main
+    with:
+      sign-off: true
 
   agents:
     uses: gtfs-zone/.github/.github/workflows/agents-check.yml@d8f10454d1c5156283f096ebded47d4b56af80f5 # main
