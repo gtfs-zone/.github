@@ -14,6 +14,8 @@ permissions:
 jobs:
   commits:
     uses: ./.github/workflows/commit-check.yml
+    with:
+      sign-off: true
 
   docs:
     uses: ./.github/workflows/docs-check.yml
