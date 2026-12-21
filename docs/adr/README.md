@@ -23,3 +23,4 @@ with the change it describes, and add it below.
 | [0011](0011-what-gtfs-zone-shows.md) | Every feed from every source, shown on sites.gtfs.zone | accepted |
 | [0012](0012-release-tracks.md) | Stable and beta release tracks | accepted |
 | [0013](0013-sites-frontend-apart-from-data.md) | Sites renders with TypeScript, released apart from its data | accepted |
+| [0014](0014-feed-licenses.md) | Publish feed data unless its license says no | accepted |
