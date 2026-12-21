@@ -52,3 +52,6 @@ Chosen option: reusable workflows in `gtfs-zone/.github`.
 ## More Information
 
 [0005](0005-pr-flow.md) names the required checks these workflows provide.
+
+2026-12-22: [0015](0015-release-please.md) adds `release-please.yml`, which
+replaces `release.yml`, and `ci-security.yml` (zizmor and REUSE).
