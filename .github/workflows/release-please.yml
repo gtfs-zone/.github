@@ -1,0 +1,53 @@
+name: Release Please
+
+# On the caller's push to main: opens or updates the release PR (version bump
+# and changelog). Merging that PR tags the release and creates the GitHub
+# release. Reads release-please-config.json and .release-please-manifest.json
+# from the caller; docs/release-please.md has both.
+
+on:
+  workflow_call:
+    secrets:
+      app-client-id:
+        required: true
+      app-private-key:
+        required: true
+    outputs:
+      release-created:
+        value: ${{ jobs.release-please.outputs.release-created }}
+      tag:
+        value: ${{ jobs.release-please.outputs.tag }}
+
+permissions: {}
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    # A fork has no access to the app's credentials.
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+
+    outputs:
+      release-created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+
+    steps:
+      # Scoped to the calling repo. GITHUB_TOKEN would not do: its PRs and tags
+      # start no other workflow, so no required checks and no deploy.
+      - name: App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Release
+        id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app.outputs.token }}
