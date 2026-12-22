@@ -58,3 +58,6 @@ Chosen option: prerelease tags, served at `/beta/` on the same origin.
 ## More Information
 
 Amends [0006](0006-versioned-deploys.md), whose root is now the stable track.
+
+2026-12-22: [0015](0015-release-please.md) makes prereleases with
+release-please instead of `cz bump`. The tags and tracks are unchanged.

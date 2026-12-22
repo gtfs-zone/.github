@@ -1,0 +1,6 @@
+{
+  "name": "gtfs.zone release-please",
+  "description": "Release PR, tag and GitHub release, from gtfs-zone/.github.",
+  "categories": ["JavaScript", "TypeScript", "Python"],
+  "filePatterns": ["package.json$", "pyproject.toml$"]
+}

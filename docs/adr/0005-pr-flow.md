@@ -52,3 +52,7 @@ Chosen option: pull requests with a merge commit.
 
 2026-12-13: Argos runs only on `v*` tags (and manual runs), so it no
 longer gates a merge; the required checks do.
+
+2026-12-22: [0015](0015-release-please.md) replaces `cz bump` with
+release-please. `release.yml` and the bypass actor stay until every repo has
+moved.

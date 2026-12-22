@@ -2,7 +2,9 @@ name: Commit check
 
 # On a pull request: fails on any commit in the PR whose message is not a
 # Conventional Commit. The commit-msg hook does the same locally but can be
-# skipped. Does nothing on other events.
+# skipped. With sign-off set, also fails on a commit without a Signed-off-by
+# line from its author or committer; merge commits and bots are exempt. Does
+# nothing on other events.
 
 on:
   workflow_call:
@@ -11,6 +13,10 @@ on:
       commitizen-version:
         type: string
         default: "4.13.9"
+      # Require the Developer Certificate of Origin sign-off (git commit -s).
+      sign-off:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,4 +43,24 @@ jobs:
         run: uvx --from "commitizen==${CZ_VERSION}" cz check --rev-range "origin/${BASE_REF}..HEAD"
         env:
           CZ_VERSION: ${{ inputs.commitizen-version }}
+          BASE_REF: ${{ github.base_ref }}
+
+      - name: Check sign-off
+        if: ${{ !cancelled() && inputs.sign-off }}
+        run: |
+          log=$(git log --no-merges --format='%h%x1f%ae%x1f%ce%x1f%(trailers:key=Signed-off-by,valueonly,separator=%x2C)%x1f%s' "origin/${BASE_REF}..HEAD")
+          failed=0
+          while IFS=$'\x1f' read -r sha author committer signers subject; do
+            [ -n "$sha" ] || continue
+            case "$author" in *'[bot]@users.noreply.github.com') continue ;; esac
+            case "${signers,,}" in
+              *"<${author,,}>"* | *"<${committer,,}>"*) ;;
+              *) echo "[commit-check] not signed off by ${author}: ${sha} ${subject}" >&2; failed=1 ;;
+            esac
+          done <<< "$log"
+          if [ "$failed" = 1 ]; then
+            echo "[commit-check] fix with: git rebase --signoff origin/${BASE_REF}, then force-push the branch" >&2
+            exit 1
+          fi
+        env:
           BASE_REF: ${{ github.base_ref }}

@@ -24,3 +24,4 @@ with the change it describes, and add it below.
 | [0012](0012-release-tracks.md) | Stable and beta release tracks | accepted |
 | [0013](0013-sites-frontend-apart-from-data.md) | Sites renders with TypeScript, released apart from its data | accepted |
 | [0014](0014-feed-licenses.md) | Publish feed data unless its license says no | accepted |
+| [0015](0015-release-please.md) | Releases through release-please | accepted |

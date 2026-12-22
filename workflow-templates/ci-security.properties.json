@@ -1,0 +1,6 @@
+{
+  "name": "gtfs.zone CI security",
+  "description": "zizmor and REUSE checks, from gtfs-zone/.github.",
+  "categories": ["JavaScript", "TypeScript", "Python"],
+  "filePatterns": ["REUSE.toml$"]
+}
