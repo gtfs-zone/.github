@@ -32,13 +32,15 @@ allowed.
   instructions, and the Transitland Atlas flags (`redistribution_allowed`,
   `create_derived_product`, `commercial_use_allowed`,
   `use_without_attribution`, `share_alike_optional`), as each source gives them.
-- **What blocks.** `redistribution_allowed: no` on any of a feed's schedule or
-  realtime entries. A blocked feed stays listed with its link and the reason;
-  its content is not republished. The other flags are shown, never enforced.
+- **What blocks.** `redistribution_allowed: no` on any of a feed's schedule
+  entries blocks its schedule, and on any of its realtime entries its realtime.
+  Neither blocks the other. A blocked feed stays listed with its link and the
+  reason; its blocked content is not republished. The other flags are shown,
+  never enforced.
 - **Removal.** We keep no removal list. A publisher asks the catalogs that list
   the feed, and the next catalog run follows: a "no" in any one of them blocks
-  the feed, and a feed gone from all of them is gone here. Feed pages link to
-  each catalog entry, so a publisher can see where to ask.
+  what it covers, and a feed gone from all of them is gone here. Feed pages link
+  to each catalog entry, so a publisher can see where to ask.
 - **Credit.** Everything republished names the publisher, links the feed and
   its license, and shows the required attribution text. An unknown license is
   shown as unknown, never as open.
