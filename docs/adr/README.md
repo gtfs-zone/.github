@@ -26,3 +26,4 @@ with the change it describes, and add it below.
 | [0014](0014-feed-licenses.md) | Publish feed data unless its license says no | accepted |
 | [0015](0015-release-please.md) | Releases through release-please | accepted |
 | [0016](0016-dataset-buckets.md) | Each dataset in its own bucket, indexed at gtfs.zone/data | accepted |
+| [0017](0017-data-package-descriptors.md) | Datasets are described as standard Data Packages | accepted |
