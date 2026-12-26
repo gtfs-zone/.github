@@ -69,3 +69,6 @@ homepage, because it isolates the writers and still gives one entry point.
 - [0014](0014-feed-licenses.md) decides which feed data may be published and
   how it is credited. A descriptor's `license` does not replace a feed's own
   terms.
+
+2026-12-26: [0017](0017-data-package-descriptors.md) replaces `dataset.json`
+with a standard Data Package descriptor. The rest is unchanged.
