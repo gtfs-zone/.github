@@ -1,3 +1,5 @@
 # docs/project-files is copied into each repo (scripts/sync-project-files.sh),
 # where its relative links resolve.
 exclude_path = ["docs/project-files"]
+# Answers 401 until you sign in.
+exclude = ["^https://manage\\.rt\\.gtfs\\.zone"]

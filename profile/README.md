@@ -1,26 +1,42 @@
 # GTFS.zone
 
-A "public option" for transit operators to publish GTFS and GTFS-Realtime
-feeds. The goal is to make it as simple, lightweight, and inexpensive as
-possible: a small agency with minimal technical resources should be able to
-get a live feed running in an afternoon.
+**Edit, view and manage GTFS and GTFS Realtime for free.** Open source.
 
-## Live services
+## [Edit GTFS](https://edit.gtfs.zone)
 
-| Service | Description |
-| --- | --- |
-| [gtfs.zone](https://gtfs.zone) | Homepage |
-| [edit.gtfs.zone](https://edit.gtfs.zone) | GTFS editor in the browser |
-| [rt.gtfs.zone](https://rt.gtfs.zone/docs) | GTFS-Realtime API |
-| [viz.rt.gtfs.zone](https://viz.rt.gtfs.zone) | Realtime feed viewer |
-| [globe.gtfs.zone](https://globe.gtfs.zone) | Every catalog feed on a map and a list, with a timetable site per feed |
+Stops, timetables, fares and station pathways, on a map in your browser.
+([source](https://github.com/OpenRailAssociation/gtfs-zone-editor))
 
-## Where to start
+[![A route open in the GTFS editor][edit-shot]](https://edit.gtfs.zone)
 
-- **Run your own instance:** [gtfs-zone-infra](https://github.com/gtfs-zone/gtfs-zone-infra)
-- **Develop locally:** [gtfs-zone-dev-stack](https://github.com/gtfs-zone/gtfs-zone-dev-stack)
-- **How the pieces fit together:** the component table in the [gtfs-zone-infra README](https://github.com/gtfs-zone/gtfs-zone-infra#how-it-fits-together)
+## [View GTFS Realtime](https://viz.rt.gtfs.zone)
 
-Each repository has its own contributing guide and security policy.
+Vehicles, trip updates and service alerts, on a live map.
+([source](https://github.com/gtfs-zone/gtfs-zone-rt-viewer))
 
-All projects are licensed under AGPL-3.0-or-later.
+[![The MBTA feed in the GTFS Realtime viewer][viz-shot]](https://viz.rt.gtfs.zone)
+
+## More tools
+
+- [globe](https://globe.gtfs.zone): timetables for public GTFS feeds worldwide
+- [crimes](https://crimes.gtfs.zone): the oddest things found in public feeds
+- [diff](https://diff.gtfs.zone) (beta): compare two GTFS feeds
+- [stations](https://stations.gtfs.zone) (beta): entrances, levels and pathways
+- [accuracy.rt](https://accuracy.rt.gtfs.zone) (beta): score realtime predictions
+- [manage.rt](https://manage.rt.gtfs.zone) (beta, sign-in needed): run your own
+  GTFS Realtime feed
+
+## Data and API
+
+- [Public datasets](https://gtfs.zone/data/): feed catalog, timetables, recorded
+  realtime
+- [Realtime API](https://rt.gtfs.zone/docs)
+
+## Run it yourself
+
+[Host an instance](https://github.com/gtfs-zone/gtfs-zone-infra) or
+[develop locally](https://github.com/gtfs-zone/gtfs-zone-dev-stack).
+Licensed under AGPL-3.0-or-later unless a repository says otherwise.
+
+[edit-shot]: https://data.gtfs.zone/screenshots/edit/latest/light/05-route-red.webp
+[viz-shot]: https://data.gtfs.zone/screenshots/viz-rt/latest/light/01-home-overview.webp
