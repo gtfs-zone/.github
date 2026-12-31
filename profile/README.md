@@ -20,7 +20,6 @@ Vehicles, trip updates and service alerts, on a live map.
 
 - [globe](https://globe.gtfs.zone): timetables for public GTFS feeds worldwide
 - [crimes](https://crimes.gtfs.zone): the oddest things found in public feeds
-- [diff](https://diff.gtfs.zone) (beta): compare two GTFS feeds
 - [stations](https://stations.gtfs.zone) (beta): entrances, levels and pathways
 - [accuracy.rt](https://accuracy.rt.gtfs.zone) (beta): score realtime predictions
 - [manage.rt](https://manage.rt.gtfs.zone) (beta, sign-in needed): run your own
