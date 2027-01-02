@@ -84,16 +84,28 @@ file silently keeps the old version.
 
 1. Add the three files above. The manifest version must have a `v<version>`
    tag, which marks where the first changelog starts.
-2. Put a `# Changelog` heading at the top of `CHANGELOG.md`. Without it,
+2. Add `.mise.toml` if it is missing: the shared check workflows install their
+   tools from it. Use Python 3.13, which all images run, and the node and pnpm
+   versions of the sibling repos; `packageManager` in `package.json` must name
+   the same pnpm.
+3. Put a `# Changelog` heading at the top of `CHANGELOG.md`. Without it,
    release-please inserts the new entry below the latest one.
-3. Delete `.github/workflows/release.yml`, and `.cz.toml` or the
+4. Delete `.github/workflows/release.yml`, and `.cz.toml` or the
    `[tool.commitizen]` table. The commitizen commit-msg hook stays; it needs
-   no configuration.
-4. Bump the `commit-check.yml` ref and set `sign-off: true`, and replace
-   `cz bump` in `CONTRIBUTING.md` and `AGENTS.md` with the release PR and
-   `git commit -s`.
-5. Add the "gtfs.zone CI security" template, and a `.github/zizmor.yml` that
-   accepts org workflow refs, which are pinned to a `main` commit:
+   no configuration. So does `cz` in knip's `ignoreBinaries` while
+   `package.json` has a `commit` script.
+5. Pin every org workflow to the commit the
+   [templates](../workflow-templates) use, and set `sign-off: true` on
+   `commit-check.yml`. An inline commit job becomes a call to it, which
+   renames the check from `commits` to `commits / commits`. Required checks in
+   [settings/rulesets.json](../settings/rulesets.json) must match the new
+   names. Call `agents-check.yml` only if `AGENTS.md` has the shared block.
+6. Replace `cz bump` in `CONTRIBUTING.md`, `AGENTS.md` and `README.md` with
+   the release PR, and `pnpm commit` with `pnpm commit -- -s` (or
+   `git commit -s`).
+7. Add the "gtfs.zone CI security" template, and a `.github/zizmor.yml` that
+   accepts org workflow refs, which are pinned to a `main` commit. List only
+   the callers the repo has:
 
    ```yaml
    rules:
@@ -101,12 +113,24 @@ file silently keeps the old version.
        ignore:
          - check.yml
          - ci-security.yml
+         - deploy.yml
          - release-please.yml
+         - screenshots.yml
          - vuln-scan.yml
    ```
 
-Steps 4 and 5 can fail on existing content: unsigned commits in open PRs, and
+   zizmor also asks for two changes in deploy workflows. A local reusable
+   workflow is called as `$/.github/workflows/check.yml`, not `./`; actionlint
+   does not know `$/` and reports it, which can be ignored. A tag build that
+   deploys uses no package-manager cache (`package-manager-cache: false` in
+   `setup-node`).
+
+Steps 5 and 7 can fail on existing content: unsigned commits in open PRs, and
 workflow or licensing findings. Fix those in the same PR.
+
+The first release PR also brings the first GitHub release, and tags are
+lightweight from then on, where `cz bump` made annotated ones. `git describe`
+needs `--tags` to see them.
 
 Every visible type in `changelog-sections` leads to a release PR, so a lone
 `ci:` commit proposes a patch release. Leave the PR open until a release is
